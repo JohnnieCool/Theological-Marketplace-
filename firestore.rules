@@ -1,0 +1,184 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && request.auth.token.email == 'Info@willoftheson.com')
+      );
+    }
+
+    function isValidEvent(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'congregation' &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.category in ['Service', 'Youth', 'Bible Study', 'Outreach', 'Prayer'] &&
+             data.date is string && data.date.size() >= 1 && data.date.size() <= 60 &&
+             data.time is string && data.time.size() >= 1 && data.time.size() <= 40 &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+             data.organizer is string && data.organizer.size() >= 1 && data.organizer.size() <= 80 &&
+             data.status in ['SCHEDULED', 'LIVE', 'COMPLETED'] &&
+             data.capacity is int && data.capacity >= 1 && data.capacity <= 5000 &&
+             data.rsvpCount is int && data.rsvpCount >= 0 && data.rsvpCount <= 10000;
+    }
+
+    function isValidPrayer(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'congregation' &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 1000 &&
+             data.category in ['Healing', 'Family', 'Guidance', 'Thanksgiving'] &&
+             data.prayerCount is int && data.prayerCount >= 0 && data.prayerCount <= 100000 &&
+             data.answered is bool;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'congregation' &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.priority in ['NORMAL', 'URGENT'];
+    }
+
+    function isValidStudyProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.studyPoints is int && data.studyPoints >= 0 && data.studyPoints <= 1000000 &&
+             data.lessonsCompleted is int && data.lessonsCompleted >= 0 && data.lessonsCompleted <= 100000;
+    }
+
+    match /events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId);
+      allow list: if isSignedIn() && resource.data.visibility == 'congregation';
+
+      allow create: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'visibility', 'title', 'description', 'category', 'date', 'time', 'location', 'organizer', 'status', 'capacity', 'rsvpCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'visibility', 'title', 'description', 'category', 'date', 'time', 'location', 'organizer', 'status', 'capacity', 'rsvpCount', 'createdAt', 'updatedAt']) &&
+                       incoming().rsvpCount == 0 &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidEvent(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       isValidEvent(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         ((existing().userId == request.auth.uid || isAdmin()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'date', 'time', 'location', 'organizer', 'status', 'capacity', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['rsvpCount', 'updatedAt']) &&
+                           (incoming().rsvpCount == existing().rsvpCount + 1 || incoming().rsvpCount == existing().rsvpCount - 1))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(eventId) && (existing().userId == request.auth.uid || isAdmin());
+
+      match /rsvps/{userId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(userId) && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+                                 isValidId(eventId) &&
+                                 isValidId(userId) &&
+                                 request.auth.uid == userId &&
+                                 exists(/databases/$(database)/documents/events/$(eventId)) &&
+                                 incoming().userId == request.auth.uid &&
+                                 incoming().attending is bool &&
+                                 incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                                 incoming().keys().hasAll(['userId', 'attending', 'updatedAt']) &&
+                                 incoming().keys().hasOnly(['userId', 'attending', 'updatedAt']);
+      }
+    }
+
+    match /prayers/{prayerId} {
+      allow get: if isSignedIn() && isValidId(prayerId);
+      allow list: if isSignedIn() && resource.data.visibility == 'congregation';
+
+      allow create: if isSignedIn() &&
+                       isValidId(prayerId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'visibility', 'authorName', 'title', 'content', 'category', 'prayerCount', 'answered', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'visibility', 'authorName', 'title', 'content', 'category', 'prayerCount', 'answered', 'createdAt', 'updatedAt']) &&
+                       incoming().prayerCount == 0 &&
+                       incoming().answered == false &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidPrayer(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(prayerId) &&
+                       isValidPrayer(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         ((existing().userId == request.auth.uid || isAdmin()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'answered', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['prayerCount', 'updatedAt']) &&
+                           incoming().prayerCount == existing().prayerCount + 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(prayerId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId);
+      allow list: if isSignedIn() && resource.data.visibility == 'congregation';
+
+      allow create: if isSignedIn() &&
+                       isValidId(announcementId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'visibility', 'title', 'message', 'priority', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'visibility', 'title', 'message', 'priority', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidAnnouncement(incoming());
+
+      allow delete: if isSignedIn() && isValidId(announcementId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'studyPoints', 'lessonsCompleted', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'studyPoints', 'lessonsCompleted', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidStudyProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidStudyProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['studyPoints', 'lessonsCompleted', 'updatedAt']);
+    }
+  }
+}

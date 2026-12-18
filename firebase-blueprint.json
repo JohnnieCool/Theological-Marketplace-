@@ -1,0 +1,104 @@
+{
+  "entities": {
+    "ChurchEvent": {
+      "title": "ChurchEvent",
+      "description": "A church event created and scheduled in the Event Management Dashboard for the congregation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the event organizer who created the event." },
+        "visibility": { "type": "string", "enum": ["congregation"], "description": "Shared congregation visibility scope." },
+        "title": { "type": "string", "description": "Title of the church event." },
+        "description": { "type": "string", "description": "Detailed event description." },
+        "category": { "type": "string", "enum": ["Service", "Youth", "Bible Study", "Outreach", "Prayer"], "description": "Ministry event category." },
+        "date": { "type": "string", "description": "Scheduled date text." },
+        "time": { "type": "string", "description": "Scheduled time text." },
+        "location": { "type": "string", "description": "Event venue or room." },
+        "organizer": { "type": "string", "description": "Display name of the ministry leader." },
+        "status": { "type": "string", "enum": ["SCHEDULED", "LIVE", "COMPLETED"], "description": "Lifecycle status of the event." },
+        "capacity": { "type": "integer", "description": "Target seating or attendance capacity." },
+        "rsvpCount": { "type": "integer", "description": "Current number of congregation RSVPs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["userId", "visibility", "title", "description", "category", "date", "time", "location", "organizer", "status", "capacity", "rsvpCount", "createdAt", "updatedAt"]
+    },
+    "EventRsvp": {
+      "title": "EventRsvp",
+      "description": "Per-member RSVP record for a specific church event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the congregation member." },
+        "attending": { "type": "boolean", "description": "Whether the member plans to attend." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of the RSVP." }
+      },
+      "required": ["userId", "attending", "updatedAt"]
+    },
+    "PrayerRequest": {
+      "title": "PrayerRequest",
+      "description": "A community prayer request shared on the Prayer Wall.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the member who posted the prayer request." },
+        "visibility": { "type": "string", "enum": ["congregation"], "description": "Shared congregation visibility scope." },
+        "authorName": { "type": "string", "description": "Display name or Anonymous." },
+        "title": { "type": "string", "description": "Short prayer title." },
+        "content": { "type": "string", "description": "Detailed prayer request." },
+        "category": { "type": "string", "enum": ["Healing", "Family", "Guidance", "Thanksgiving"], "description": "Prayer category." },
+        "prayerCount": { "type": "integer", "description": "Number of prayers lifted." },
+        "answered": { "type": "boolean", "description": "Whether the prayer has been marked answered." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["userId", "visibility", "authorName", "title", "content", "category", "prayerCount", "answered", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Real-time ministry announcement or broadcast alert synced to the congregation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the admin/pastor who posted the announcement." },
+        "visibility": { "type": "string", "enum": ["congregation"], "description": "Shared congregation visibility scope." },
+        "title": { "type": "string", "description": "Announcement headline." },
+        "message": { "type": "string", "description": "Announcement body." },
+        "priority": { "type": "string", "enum": ["NORMAL", "URGENT"], "description": "Urgency level for alerts." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when published." }
+      },
+      "required": ["userId", "visibility", "title", "message", "priority", "createdAt"]
+    },
+    "StudyProfile": {
+      "title": "StudyProfile",
+      "description": "Tracks a member's biblically sound AI Bible study skill progression and completed lessons.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the congregation member." },
+        "studyPoints": { "type": "integer", "description": "Accumulated biblical study points." },
+        "lessonsCompleted": { "type": "integer", "description": "Number of AI study reflections/lessons completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when initialized." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["userId", "studyPoints", "lessonsCompleted", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ChurchEvent" },
+      "description": "Church events synced between the Event Management Dashboard and Congregation App."
+    },
+    "/events/{eventId}/rsvps/{userId}": {
+      "schema": { "$ref": "#/entities/EventRsvp" },
+      "description": "Per-user RSVP tracking for a church event."
+    },
+    "/prayers/{prayerId}": {
+      "schema": { "$ref": "#/entities/PrayerRequest" },
+      "description": "Community Prayer Wall requests."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Real-time ministry broadcast announcements."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StudyProfile" },
+      "description": "Per-user biblical study skill level progression."
+    }
+  }
+}
