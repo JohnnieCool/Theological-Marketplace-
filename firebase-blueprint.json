@@ -77,6 +77,91 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
       },
       "required": ["userId", "studyPoints", "lessonsCompleted", "createdAt", "updatedAt"]
+    },
+    "ShopItem": {
+      "title": "ShopItem",
+      "description": "A dropship or church-pickup product listed by ministry admins or congregation members in the Ministry Shop.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the seller or organizer who listed the item." },
+        "visibility": { "type": "string", "enum": ["congregation"], "description": "Shared congregation catalog scope." },
+        "sellerName": { "type": "string", "description": "Display name of the member or ministry seller." },
+        "name": { "type": "string", "description": "Product name." },
+        "description": { "type": "string", "description": "Product details and ministry context." },
+        "category": { "type": "string", "enum": ["Books", "Apparel", "Study Guides", "Music", "Gifts"], "description": "Shop product category." },
+        "fulfillmentType": { "type": "string", "enum": ["DROPSHIP", "CHURCH_PICKUP"], "description": "Whether item is dropshipped by a supplier or picked up at church." },
+        "supplierName": { "type": "string", "description": "Dropship supplier or fulfillment partner name." },
+        "shippingEstimate": { "type": "string", "description": "Estimated shipping window or Sunday pickup note." },
+        "priceCents": { "type": "integer", "description": "Item price in cents." },
+        "stockCount": { "type": "integer", "description": "Available units." },
+        "poolSharePercent": { "type": "integer", "description": "Optional percentage pledged to the Common Assistance Pool." },
+        "inStock": { "type": "boolean", "description": "Whether the item is currently available." },
+        "featured": { "type": "boolean", "description": "Whether the item is highlighted at the top of the shop." },
+        "productUrl": { "type": "string", "description": "Optional HTTPS supplier or external ministry storefront URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["userId", "visibility", "sellerName", "name", "description", "category", "fulfillmentType", "supplierName", "shippingEstimate", "priceCents", "stockCount", "poolSharePercent", "inStock", "featured", "productUrl", "createdAt", "updatedAt"]
+    },
+    "ShopOrder": {
+      "title": "ShopOrder",
+      "description": "A member's dropship order or church pickup reservation placed in the Ministry Shop.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the buyer who placed the order." },
+        "sellerUserId": { "type": "string", "description": "UID of the member or ministry seller fulfilling this order." },
+        "customerName": { "type": "string", "description": "Buyer name." },
+        "customerEmail": { "type": "string", "description": "Buyer email address." },
+        "itemsSummary": { "type": "string", "description": "Line-item summary of ordered products." },
+        "totalCents": { "type": "integer", "description": "Order total in cents." },
+        "poolContributionCents": { "type": "integer", "description": "Amount from this order pledged to the Common Pool." },
+        "itemCount": { "type": "integer", "description": "Total quantity of items." },
+        "fulfillmentMethod": { "type": "string", "enum": ["Church Pickup", "Dropship Delivery", "Website Checkout"], "description": "Order fulfillment method." },
+        "shippingAddress": { "type": "string", "description": "Delivery city/address note for dropship orders." },
+        "paymentGatewayUrl": { "type": "string", "description": "External HTTPS payment gateway URL used by buyer/seller." },
+        "status": { "type": "string", "enum": ["PENDING", "READY", "SHIPPED", "COMPLETED", "CANCELLED"], "description": "Current order status." },
+        "notes": { "type": "string", "description": "Optional pickup or sizing notes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when ordered." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["userId", "sellerUserId", "customerName", "customerEmail", "itemsSummary", "totalCents", "poolContributionCents", "itemCount", "fulfillmentMethod", "shippingAddress", "paymentGatewayUrl", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "PoolRequest": {
+      "title": "PoolRequest",
+      "description": "A member need request seeking support from the congregation's Common Assistance Pool.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the member requesting assistance." },
+        "visibility": { "type": "string", "enum": ["congregation"], "description": "Shared congregation visibility." },
+        "requesterName": { "type": "string", "description": "Display name of member in need." },
+        "title": { "type": "string", "description": "Short summary of the need." },
+        "description": { "type": "string", "description": "Context for how the congregation can help." },
+        "category": { "type": "string", "enum": ["Groceries", "Rent & Utilities", "Medical", "Shop Resource", "Emergency"], "description": "Assistance category." },
+        "requestedCents": { "type": "integer", "description": "Target support amount in cents." },
+        "fundedCents": { "type": "integer", "description": "Amount pledged or contributed so far in cents." },
+        "status": { "type": "string", "enum": ["OPEN", "FUNDED", "DISBURSED"], "description": "Current pool request status." },
+        "paymentLink": { "type": "string", "description": "Optional external HTTPS payment gateway link." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when requested." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": ["userId", "visibility", "requesterName", "title", "description", "category", "requestedCents", "fundedCents", "status", "paymentLink", "createdAt", "updatedAt"]
+    },
+    "PoolContribution": {
+      "title": "PoolContribution",
+      "description": "A pledge or external gateway contribution to the Common Assistance Pool or a member need.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID of the contributor." },
+        "visibility": { "type": "string", "enum": ["congregation"], "description": "Shared congregation visibility." },
+        "contributorName": { "type": "string", "description": "Display name of contributor." },
+        "targetRequestId": { "type": "string", "description": "Optional specific PoolRequest ID, or empty for general Common Pool." },
+        "targetTitle": { "type": "string", "description": "Label of the pool or member need supported." },
+        "amountCents": { "type": "integer", "description": "Contribution amount in cents." },
+        "sourceType": { "type": "string", "enum": ["MEMBER_PLEDGE", "SHOP_POOL_SHARE"], "description": "Whether pledged directly by a member or via a shop order share." },
+        "gatewayNote": { "type": "string", "description": "External gateway reference or encouragement note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when recorded." }
+      },
+      "required": ["userId", "visibility", "contributorName", "targetRequestId", "targetTitle", "amountCents", "sourceType", "gatewayNote", "createdAt"]
     }
   },
   "firestore": {
@@ -99,6 +184,22 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/StudyProfile" },
       "description": "Per-user biblical study skill level progression."
+    },
+    "/shop_items/{itemId}": {
+      "schema": { "$ref": "#/entities/ShopItem" },
+      "description": "Dropship and church-pickup catalog items listed by members and ministry admins."
+    },
+    "/shop_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ShopOrder" },
+      "description": "Per-buyer and per-seller shop orders and pickup reservations."
+    },
+    "/pool_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PoolRequest" },
+      "description": "Common Assistance Pool requests from members in need."
+    },
+    "/pool_contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/PoolContribution" },
+      "description": "Common Assistance Pool pledges and shop-share contributions."
     }
   }
 }

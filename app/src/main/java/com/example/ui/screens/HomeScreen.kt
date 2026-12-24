@@ -41,6 +41,7 @@ fun HomeScreen(
     onNavigateToEvents: (openAdmin: Boolean) -> Unit,
     onNavigateToPrayers: () -> Unit,
     onNavigateToDevotional: () -> Unit,
+    onNavigateToShop: () -> Unit,
     onNavigateToSermons: () -> Unit
 ) {
     val context = LocalContext.current
@@ -391,13 +392,23 @@ fun HomeScreen(
             ActionCard(
                 modifier = Modifier
                     .weight(1f)
-                    .testTag("home_sermons_card"),
-                title = "Sermons & Give",
-                subtitle = "Watch & connect",
-                icon = Icons.Default.MenuBook,
-                onClick = onNavigateToSermons
+                    .testTag("home_shop_card"),
+                title = "Ministry Shop",
+                subtitle = "Dropship, merch & pool",
+                icon = Icons.Default.Storefront,
+                onClick = onNavigateToShop
             )
         }
+
+        ActionCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_sermons_card"),
+            title = "Sermons & Online Giving",
+            subtitle = "Watch weekly messages & support Will of the Son",
+            icon = Icons.Default.MenuBook,
+            onClick = onNavigateToSermons
+        )
 
         // Weekly Service Times Card
         Card(

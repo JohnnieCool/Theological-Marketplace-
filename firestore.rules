@@ -68,6 +68,64 @@ service cloud.firestore {
              data.lessonsCompleted is int && data.lessonsCompleted >= 0 && data.lessonsCompleted <= 100000;
     }
 
+    function isValidShopItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'congregation' &&
+             data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.category in ['Books', 'Apparel', 'Study Guides', 'Music', 'Gifts'] &&
+             data.fulfillmentType in ['DROPSHIP', 'CHURCH_PICKUP'] &&
+             data.supplierName is string && data.supplierName.size() <= 100 &&
+             data.shippingEstimate is string && data.shippingEstimate.size() <= 80 &&
+             data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 1000000 &&
+             data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 10000 &&
+             data.poolSharePercent is int && data.poolSharePercent >= 0 && data.poolSharePercent <= 100 &&
+             data.inStock is bool &&
+             data.featured is bool &&
+             data.productUrl is string && data.productUrl.size() <= 300;
+    }
+
+    function isValidShopOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.sellerUserId is string && data.sellerUserId.size() >= 1 && data.sellerUserId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+             data.customerEmail is string && data.customerEmail.size() <= 120 &&
+             data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 500 &&
+             data.totalCents is int && data.totalCents >= 0 && data.totalCents <= 10000000 &&
+             data.poolContributionCents is int && data.poolContributionCents >= 0 && data.poolContributionCents <= 10000000 &&
+             data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 100 &&
+             data.fulfillmentMethod in ['Church Pickup', 'Dropship Delivery', 'Website Checkout'] &&
+             data.shippingAddress is string && data.shippingAddress.size() <= 240 &&
+             data.paymentGatewayUrl is string && data.paymentGatewayUrl.size() <= 300 &&
+             data.status in ['PENDING', 'READY', 'SHIPPED', 'COMPLETED', 'CANCELLED'] &&
+             data.notes is string && data.notes.size() <= 300;
+    }
+
+    function isValidPoolRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'congregation' &&
+             data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+             data.category in ['Groceries', 'Rent & Utilities', 'Medical', 'Shop Resource', 'Emergency'] &&
+             data.requestedCents is int && data.requestedCents >= 100 && data.requestedCents <= 5000000 &&
+             data.fundedCents is int && data.fundedCents >= 0 && data.fundedCents <= 10000000 &&
+             data.status in ['OPEN', 'FUNDED', 'DISBURSED'] &&
+             data.paymentLink is string && data.paymentLink.size() <= 300;
+    }
+
+    function isValidPoolContribution(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.visibility == 'congregation' &&
+             data.contributorName is string && data.contributorName.size() >= 1 && data.contributorName.size() <= 80 &&
+             data.targetRequestId is string && data.targetRequestId.size() <= 128 &&
+             data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 120 &&
+             data.amountCents is int && data.amountCents >= 100 && data.amountCents <= 10000000 &&
+             data.sourceType in ['MEMBER_PLEDGE', 'SHOP_POOL_SHARE'] &&
+             data.gatewayNote is string && data.gatewayNote.size() <= 200;
+    }
+
     match /events/{eventId} {
       allow get: if isSignedIn() && isValidId(eventId);
       allow list: if isSignedIn() && resource.data.visibility == 'congregation';
@@ -179,6 +237,110 @@ service cloud.firestore {
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidStudyProfile(incoming()) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['studyPoints', 'lessonsCompleted', 'updatedAt']);
+    }
+
+    match /shop_items/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId);
+      allow list: if isSignedIn() && resource.data.visibility == 'congregation';
+
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'visibility', 'sellerName', 'name', 'description', 'category', 'fulfillmentType', 'supplierName', 'shippingEstimate', 'priceCents', 'stockCount', 'poolSharePercent', 'inStock', 'featured', 'productUrl', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'visibility', 'sellerName', 'name', 'description', 'category', 'fulfillmentType', 'supplierName', 'shippingEstimate', 'priceCents', 'stockCount', 'poolSharePercent', 'inStock', 'featured', 'productUrl', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidShopItem(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       isValidShopItem(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (existing().userId == request.auth.uid || isAdmin()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['sellerName', 'name', 'description', 'category', 'fulfillmentType', 'supplierName', 'shippingEstimate', 'priceCents', 'stockCount', 'poolSharePercent', 'inStock', 'featured', 'productUrl', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(itemId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /shop_orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || existing().sellerUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.sellerUserId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['userId', 'sellerUserId', 'customerName', 'customerEmail', 'itemsSummary', 'totalCents', 'poolContributionCents', 'itemCount', 'fulfillmentMethod', 'shippingAddress', 'paymentGatewayUrl', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'sellerUserId', 'customerName', 'customerEmail', 'itemsSummary', 'totalCents', 'poolContributionCents', 'itemCount', 'fulfillmentMethod', 'shippingAddress', 'paymentGatewayUrl', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidShopOrder(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidShopOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().sellerUserId == existing().sellerUserId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && (
+                         isAdmin() ||
+                         existing().sellerUserId == request.auth.uid ||
+                         (existing().userId == request.auth.uid && existing().status == 'PENDING' && incoming().status == 'CANCELLED')
+                       );
+
+      allow delete: if isSignedIn() && isValidId(orderId) && isAdmin();
+    }
+
+    match /pool_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId);
+      allow list: if isSignedIn() && resource.data.visibility == 'congregation';
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().fundedCents == 0 &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['userId', 'visibility', 'requesterName', 'title', 'description', 'category', 'requestedCents', 'fundedCents', 'status', 'paymentLink', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'visibility', 'requesterName', 'title', 'description', 'category', 'requestedCents', 'fundedCents', 'status', 'paymentLink', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidPoolRequest(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidPoolRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         ((existing().userId == request.auth.uid || isAdmin()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'requestedCents', 'paymentLink', 'status', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['fundedCents', 'status', 'updatedAt']) &&
+                           incoming().fundedCents > existing().fundedCents &&
+                           incoming().fundedCents <= existing().fundedCents + 10000000 &&
+                           incoming().status in ['OPEN', 'FUNDED'])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /pool_contributions/{contributionId} {
+      allow get: if isSignedIn() && isValidId(contributionId);
+      allow list: if isSignedIn() && resource.data.visibility == 'congregation';
+
+      allow create: if isSignedIn() &&
+                       isValidId(contributionId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'visibility', 'contributorName', 'targetRequestId', 'targetTitle', 'amountCents', 'sourceType', 'gatewayNote', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'visibility', 'contributorName', 'targetRequestId', 'targetTitle', 'amountCents', 'sourceType', 'gatewayNote', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidPoolContribution(incoming());
+
+      allow delete: if isSignedIn() && isValidId(contributionId) && isAdmin();
     }
   }
 }

@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Will of the Son</string>
     <string name="website_url">https://www.willoftheson.com</string>
+    <string name="shop_url">https://www.willoftheson.com/shop</string>
     <string name="sermon_archive_url">https://www.youtube.com</string>
 </resources>

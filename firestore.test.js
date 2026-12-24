@@ -187,3 +187,97 @@ test("StudyProfile: user can create/update own study profile; cannot read or mut
   await assertFails(pastorDb.collection("users").doc(MEMBER_UID).get());
   await assertFails(pastorDb.collection("users").doc(MEMBER_UID).update({ studyPoints: 999, updatedAt: new Date(Date.now() - 500) }));
 });
+
+test("Ministry Shop: member dropship listing, seller order fulfillment, and Common Assistance Pool", async () => {
+  const pastorDb = testEnv.authenticatedContext(PASTOR_UID, { email: "Info@willoftheson.com", email_verified: true }).firestore();
+  const memberDb = testEnv.authenticatedContext(MEMBER_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  await assertSucceeds(
+    memberDb.collection("shop_items").doc("item_1").set({
+      userId: MEMBER_UID,
+      visibility: "congregation",
+      sellerName: "Grace Member",
+      name: "Custom Faith Tote (Dropship)",
+      description: "Printed and shipped on demand.",
+      category: "Apparel",
+      fulfillmentType: "DROPSHIP",
+      supplierName: "Printful Ministry Press",
+      shippingEstimate: "4-6 business days",
+      priceCents: 2400,
+      stockCount: 50,
+      poolSharePercent: 10,
+      inStock: true,
+      featured: false,
+      productUrl: "https://www.willoftheson.com/shop",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(pastorDb.collection("shop_items").where("visibility", "==", "congregation").get());
+
+  await assertSucceeds(
+    pastorDb.collection("shop_orders").doc("order_1").set({
+      userId: PASTOR_UID,
+      sellerUserId: MEMBER_UID,
+      customerName: "Pastor John",
+      customerEmail: "Info@willoftheson.com",
+      itemsSummary: "1x Custom Faith Tote (Dropship)",
+      totalCents: 2400,
+      poolContributionCents: 240,
+      itemCount: 1,
+      fulfillmentMethod: "Dropship Delivery",
+      shippingAddress: "123 Grace Way",
+      paymentGatewayUrl: "https://www.willoftheson.com/shop",
+      status: "PENDING",
+      notes: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(memberDb.collection("shop_orders").where("sellerUserId", "==", MEMBER_UID).get());
+  await assertSucceeds(memberDb.collection("shop_orders").doc("order_1").update({ status: "SHIPPED", updatedAt: new Date(Date.now() - 500) }));
+
+  await assertSucceeds(
+    memberDb.collection("pool_requests").doc("need_1").set({
+      userId: MEMBER_UID,
+      visibility: "congregation",
+      requesterName: "Grace Member",
+      title: "Groceries for the week",
+      description: "Need support while between shifts.",
+      category: "Groceries",
+      requestedCents: 10000,
+      fundedCents: 0,
+      status: "OPEN",
+      paymentLink: "https://www.willoftheson.com",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    pastorDb.collection("pool_requests").doc("need_1").update({
+      fundedCents: 5000,
+      status: "OPEN",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  await assertSucceeds(
+    pastorDb.collection("pool_contributions").doc("contrib_1").set({
+      userId: PASTOR_UID,
+      visibility: "congregation",
+      contributorName: "Pastor John",
+      targetRequestId: "need_1",
+      targetTitle: "Groceries for the week",
+      amountCents: 5000,
+      sourceType: "MEMBER_PLEDGE",
+      gatewayNote: "Sent via Ministry Giving Portal",
+      createdAt: now,
+    })
+  );
+});
+
+

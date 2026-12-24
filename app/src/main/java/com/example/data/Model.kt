@@ -190,3 +190,94 @@ data class MinistryInsights(
     val answeredPrayersCount: Int = 0,
     val nextEvent: ChurchEvent? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class ShopItem(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val visibility: String = "congregation",
+    val sellerName: String = "Ministry Team",
+    val name: String = "",
+    val description: String = "",
+    val category: String = "Books",
+    val fulfillmentType: String = "CHURCH_PICKUP",
+    val supplierName: String = "Will of the Son Sanctuary",
+    val shippingEstimate: String = "Sunday Pickup",
+    val priceCents: Int = 0,
+    val stockCount: Int = 25,
+    val poolSharePercent: Int = 10,
+    val inStock: Boolean = true,
+    val featured: Boolean = false,
+    val productUrl: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class CartLineItem(
+    val item: ShopItem,
+    val quantity: Int = 1
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ShopOrder(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val sellerUserId: String = "",
+    val customerName: String = "",
+    val customerEmail: String = "",
+    val itemsSummary: String = "",
+    val totalCents: Int = 0,
+    val poolContributionCents: Int = 0,
+    val itemCount: Int = 1,
+    val fulfillmentMethod: String = "Church Pickup",
+    val shippingAddress: String = "",
+    val paymentGatewayUrl: String = "",
+    val status: String = "PENDING",
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PoolRequest(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val visibility: String = "congregation",
+    val requesterName: String = "",
+    val title: String = "",
+    val description: String = "",
+    val category: String = "Groceries",
+    val requestedCents: Int = 5000,
+    val fundedCents: Int = 0,
+    val status: String = "OPEN",
+    val paymentLink: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PoolContribution(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val visibility: String = "congregation",
+    val contributorName: String = "",
+    val targetRequestId: String = "",
+    val targetTitle: String = "",
+    val amountCents: Int = 0,
+    val sourceType: String = "MEMBER_PLEDGE",
+    val gatewayNote: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+data class PoolSummary(
+    val totalPooledCents: Int = 0,
+    val totalDisbursedCents: Int = 0,
+    val availablePoolCents: Int = 0,
+    val openRequestsCount: Int = 0
+)
+
+

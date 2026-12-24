@@ -383,3 +383,346 @@ class AiDevotionalViewModel(appContext: Context) : ViewModel() {
         }
     }
 }
+
+class ShopViewModel(
+    appContext: Context,
+    val currentUserId: String = ""
+) : ViewModel() {
+    private val shopRepo = ShopRepository(appContext)
+    private val poolRepo = PoolRepository(appContext)
+
+    val isAdminUser: Boolean = shopRepo.isMinistryAdmin()
+
+    private val _actionMessage = MutableStateFlow<String?>(null)
+    val actionMessage: StateFlow<String?> = _actionMessage.asStateFlow()
+
+    val shopItemsState: StateFlow<UiState<List<ShopItem>>> = shopRepo.observeShopItems()
+        .map<List<ShopItem>, UiState<List<ShopItem>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(UiState.Error((firestoreError ?: error).message ?: "Failed to load shop catalog"))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val myOrdersState: StateFlow<UiState<List<ShopOrder>>> = shopRepo.observeMyOrders()
+        .map<List<ShopOrder>, UiState<List<ShopOrder>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(UiState.Error((firestoreError ?: error).message ?: "Failed to load your orders"))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val sellerOrdersState: StateFlow<UiState<List<ShopOrder>>> = shopRepo.observeSellerOrders()
+        .map<List<ShopOrder>, UiState<List<ShopOrder>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(UiState.Error((firestoreError ?: error).message ?: "Failed to load seller orders"))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val poolRequestsState: StateFlow<UiState<List<PoolRequest>>> = poolRepo.observePoolRequests()
+        .map<List<PoolRequest>, UiState<List<PoolRequest>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(UiState.Error((firestoreError ?: error).message ?: "Failed to load Common Assistance Pool"))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val poolContributionsState: StateFlow<UiState<List<PoolContribution>>> = poolRepo.observePoolContributions()
+        .map<List<PoolContribution>, UiState<List<PoolContribution>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(UiState.Error((firestoreError ?: error).message ?: "Failed to load pool contributions"))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val poolSummary: StateFlow<PoolSummary> = combine(poolRequestsState, poolContributionsState) { reqState, contribState ->
+        val requests = (reqState as? UiState.Success)?.data.orEmpty()
+        val contribs = (contribState as? UiState.Success)?.data.orEmpty()
+        val totalPooled = contribs.sumOf { it.amountCents }
+        val totalDisbursed = requests.filter { it.status == "DISBURSED" }.sumOf { it.fundedCents }
+        PoolSummary(
+            totalPooledCents = totalPooled,
+            totalDisbursedCents = totalDisbursed,
+            availablePoolCents = (totalPooled - totalDisbursed).coerceAtLeast(0),
+            openRequestsCount = requests.count { it.status == "OPEN" }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), PoolSummary())
+
+    private val _cart = MutableStateFlow<List<CartLineItem>>(emptyList())
+    val cart: StateFlow<List<CartLineItem>> = _cart.asStateFlow()
+
+    val cartTotalCount: StateFlow<Int> = _cart
+        .map { items -> items.sumOf { it.quantity } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
+    val cartTotalCents: StateFlow<Int> = _cart
+        .map { items -> items.sumOf { it.item.priceCents * it.quantity } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
+    val cartPoolShareCents: StateFlow<Int> = _cart
+        .map { items ->
+            items.sumOf { line ->
+                ((line.item.priceCents * line.quantity) * line.item.poolSharePercent.coerceIn(0, 100)) / 100
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
+    fun clearMessage() {
+        _actionMessage.value = null
+    }
+
+    fun addToCart(item: ShopItem) {
+        if (!item.inStock || item.stockCount <= 0) {
+            _actionMessage.value = "${item.name} is currently out of stock."
+            return
+        }
+        val current = _cart.value.toMutableList()
+        val index = current.indexOfFirst { it.item.id == item.id }
+        if (index >= 0) {
+            val existing = current[index]
+            if (existing.quantity < item.stockCount) {
+                current[index] = existing.copy(quantity = existing.quantity + 1)
+                _cart.value = current
+                _actionMessage.value = "Added another ${item.name} to bag."
+            } else {
+                _actionMessage.value = "Maximum available quantity reached for ${item.name}."
+            }
+        } else {
+            current.add(CartLineItem(item = item, quantity = 1))
+            _cart.value = current
+            _actionMessage.value = "Added ${item.name} to bag."
+        }
+    }
+
+    fun decrementCartItem(itemId: String) {
+        val current = _cart.value.toMutableList()
+        val index = current.indexOfFirst { it.item.id == itemId }
+        if (index >= 0) {
+            val existing = current[index]
+            if (existing.quantity > 1) {
+                current[index] = existing.copy(quantity = existing.quantity - 1)
+            } else {
+                current.removeAt(index)
+            }
+            _cart.value = current
+        }
+    }
+
+    fun removeFromCart(itemId: String) {
+        _cart.value = _cart.value.filterNot { it.item.id == itemId }
+    }
+
+    fun placeOrder(
+        customerName: String,
+        fulfillmentMethod: String,
+        shippingAddress: String,
+        paymentGatewayUrl: String,
+        notes: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        val snapshotCart = _cart.value
+        if (snapshotCart.isEmpty()) return
+        viewModelScope.launch {
+            val result = shopRepo.placeOrder(
+                customerName = customerName,
+                cart = snapshotCart,
+                fulfillmentMethod = fulfillmentMethod,
+                shippingAddress = shippingAddress,
+                paymentGatewayUrl = paymentGatewayUrl,
+                notes = notes
+            )
+            if (result.isSuccess) {
+                _cart.value = emptyList()
+                _actionMessage.value = "Order submitted! Track fulfillment in My Orders."
+                onSuccess()
+            } else {
+                _actionMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Failed to submit order."
+            }
+        }
+    }
+
+    fun cancelMyOrder(orderId: String) {
+        viewModelScope.launch {
+            val result = shopRepo.updateOrderStatus(orderId, "CANCELLED")
+            _actionMessage.value = if (result.isSuccess) {
+                "Order cancelled."
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Could not cancel order."
+            }
+        }
+    }
+
+    fun updateSellerOrderStatus(orderId: String, status: String) {
+        viewModelScope.launch {
+            val result = shopRepo.updateOrderStatus(orderId, status)
+            _actionMessage.value = if (result.isSuccess) {
+                "Order updated to $status."
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Unable to update order status."
+            }
+        }
+    }
+
+    fun addShopItem(
+        sellerName: String,
+        name: String,
+        description: String,
+        category: String,
+        fulfillmentType: String,
+        supplierName: String,
+        shippingEstimate: String,
+        priceCents: Int,
+        stockCount: Int,
+        poolSharePercent: Int,
+        featured: Boolean,
+        productUrl: String
+    ) {
+        viewModelScope.launch {
+            val result = shopRepo.addShopItem(
+                sellerName = sellerName,
+                name = name,
+                description = description,
+                category = category,
+                fulfillmentType = fulfillmentType,
+                supplierName = supplierName,
+                shippingEstimate = shippingEstimate,
+                priceCents = priceCents,
+                stockCount = stockCount,
+                poolSharePercent = poolSharePercent,
+                featured = featured,
+                productUrl = productUrl
+            )
+            _actionMessage.value = if (result.isSuccess) {
+                "Product published to Ministry Shop."
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Failed to publish product."
+            }
+        }
+    }
+
+    fun updateShopItem(
+        itemId: String,
+        sellerName: String,
+        name: String,
+        description: String,
+        category: String,
+        fulfillmentType: String,
+        supplierName: String,
+        shippingEstimate: String,
+        priceCents: Int,
+        stockCount: Int,
+        poolSharePercent: Int,
+        inStock: Boolean,
+        featured: Boolean,
+        productUrl: String
+    ) {
+        viewModelScope.launch {
+            val result = shopRepo.updateShopItem(
+                itemId = itemId,
+                sellerName = sellerName,
+                name = name,
+                description = description,
+                category = category,
+                fulfillmentType = fulfillmentType,
+                supplierName = supplierName,
+                shippingEstimate = shippingEstimate,
+                priceCents = priceCents,
+                stockCount = stockCount,
+                poolSharePercent = poolSharePercent,
+                inStock = inStock,
+                featured = featured,
+                productUrl = productUrl
+            )
+            _actionMessage.value = if (result.isSuccess) {
+                "Product updated in Ministry Shop."
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Failed to update product."
+            }
+        }
+    }
+
+    fun deleteShopItem(itemId: String) {
+        viewModelScope.launch {
+            val result = shopRepo.deleteShopItem(itemId)
+            _actionMessage.value = if (result.isSuccess) {
+                "Product removed from shop."
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Only the product seller or admin can remove this item."
+            }
+        }
+    }
+
+    fun seedStarterCatalog() {
+        viewModelScope.launch {
+            val result = shopRepo.seedStarterCatalog()
+            _actionMessage.value = if (result.isSuccess) {
+                "Starter Ministry Shop catalog loaded."
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Failed to load starter catalog."
+            }
+        }
+    }
+
+    fun createPoolRequest(
+        requesterName: String,
+        title: String,
+        description: String,
+        category: String,
+        requestedCents: Int,
+        paymentLink: String
+    ) {
+        viewModelScope.launch {
+            val result = poolRepo.createPoolRequest(requesterName, title, description, category, requestedCents, paymentLink)
+            _actionMessage.value = if (result.isSuccess) {
+                "Assistance request shared with the Common Pool."
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Failed to post assistance request."
+            }
+        }
+    }
+
+    fun contributeToPool(
+        contributorName: String,
+        targetRequest: PoolRequest?,
+        amountCents: Int,
+        gatewayNote: String
+    ) {
+        viewModelScope.launch {
+            val result = poolRepo.contributeToPool(contributorName, targetRequest, amountCents, gatewayNote)
+            _actionMessage.value = if (result.isSuccess) {
+                "Contribution pledge recorded in the Common Pool!"
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Failed to record contribution."
+            }
+        }
+    }
+
+    fun markPoolRequestDisbursed(requestId: String) {
+        viewModelScope.launch {
+            val result = poolRepo.markDisbursed(requestId)
+            _actionMessage.value = if (result.isSuccess) {
+                "Marked support as received & disbursed."
+            } else {
+                result.exceptionOrNull()?.localizedMessage ?: "Unable to update status."
+            }
+        }
+    }
+}
+
+

@@ -25,6 +25,7 @@ import com.example.ui.screens.*
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodels.AiDevotionalViewModel
 import com.example.ui.viewmodels.MinistryViewModel
+import com.example.ui.viewmodels.ShopViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
@@ -145,12 +146,22 @@ fun AuthenticatedMinistryShell(
             initializer { AiDevotionalViewModel(context.applicationContext) }
         }
     )
+    val shopViewModel: ShopViewModel = viewModel(
+        key = "shop_$currentUserId",
+        factory = viewModelFactory {
+            initializer { ShopViewModel(context.applicationContext, currentUserId) }
+        }
+    )
 
     var currentTab by remember { mutableIntStateOf(0) }
     var isAdminMode by remember { mutableStateOf(false) }
+    var showSermonsSubTab by remember { mutableStateOf(false) }
+    var openCartOnShop by remember { mutableStateOf(false) }
     var showAuthDialog by remember { mutableStateOf(false) }
 
     val actionMessage by ministryViewModel.actionMessage.collectAsStateWithLifecycle()
+    val shopMessage by shopViewModel.actionMessage.collectAsStateWithLifecycle()
+    val cartCount by shopViewModel.cartTotalCount.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(actionMessage) {
@@ -161,11 +172,25 @@ fun AuthenticatedMinistryShell(
         }
     }
 
+    LaunchedEffect(shopMessage) {
+        val msg = shopMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            shopViewModel.clearMessage()
+        }
+    }
+
     if (currentTab != 0) {
         BackHandler { currentTab = 0 }
     }
 
-    val tabTitles = listOf("Ministry Pulse", "Events & Dashboard", "Prayer Wall", "AI Study Guide", "Sermons & Give")
+    val tabTitles = listOf(
+        "Ministry Pulse",
+        "Events & Dashboard",
+        "Prayer Wall",
+        "AI Study Guide",
+        if (showSermonsSubTab) "Sermons & Give" else "Ministry Shop"
+    )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -177,6 +202,27 @@ fun AuthenticatedMinistryShell(
                 TopAppBar(
                     title = { Text(tabTitles[currentTab]) },
                     actions = {
+                        IconButton(
+                            onClick = {
+                                showSermonsSubTab = false
+                                currentTab = 4
+                                if (cartCount > 0) openCartOnShop = true
+                            },
+                            modifier = Modifier.testTag("topbar_shop_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (cartCount > 0) {
+                                        Badge { Text(cartCount.toString()) }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ShoppingBag,
+                                    contentDescription = "Ministry Shop Bag"
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { showAuthDialog = true },
                             modifier = Modifier.testTag("profile_button")
@@ -231,9 +277,9 @@ fun AuthenticatedMinistryShell(
                         NavigationBarItem(
                             selected = currentTab == 4,
                             onClick = { currentTab = 4 },
-                            icon = { Icon(Icons.Default.MenuBook, contentDescription = "Sermons") },
-                            label = { Text("Sermons") },
-                            modifier = Modifier.testTag("nav_sermons")
+                            icon = { Icon(Icons.Default.Storefront, contentDescription = "Ministry Shop") },
+                            label = { Text("Shop") },
+                            modifier = Modifier.testTag("nav_shop")
                         )
                     }
                 }
@@ -275,8 +321,8 @@ fun AuthenticatedMinistryShell(
                         NavigationRailItem(
                             selected = currentTab == 4,
                             onClick = { currentTab = 4 },
-                            icon = { Icon(Icons.Default.MenuBook, contentDescription = "Sermons") },
-                            label = { Text("Sermons") }
+                            icon = { Icon(Icons.Default.Storefront, contentDescription = "Ministry Shop") },
+                            label = { Text("Shop") }
                         )
                     }
                 }
@@ -291,7 +337,14 @@ fun AuthenticatedMinistryShell(
                             },
                             onNavigateToPrayers = { currentTab = 2 },
                             onNavigateToDevotional = { currentTab = 3 },
-                            onNavigateToSermons = { currentTab = 4 }
+                            onNavigateToShop = {
+                                showSermonsSubTab = false
+                                currentTab = 4
+                            },
+                            onNavigateToSermons = {
+                                showSermonsSubTab = true
+                                currentTab = 4
+                            }
                         )
                         1 -> EventsScreen(
                             viewModel = ministryViewModel,
@@ -303,7 +356,48 @@ fun AuthenticatedMinistryShell(
                             currentUserId = currentUserId
                         )
                         3 -> DevotionalScreen(viewModel = aiViewModel)
-                        4 -> SermonsScreen()
+                        4 -> Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = !showSermonsSubTab,
+                                    onClick = { showSermonsSubTab = false },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("hub_shop_chip"),
+                                    label = { Text("Ministry Shop") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Storefront, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                )
+                                FilterChip(
+                                    selected = showSermonsSubTab,
+                                    onClick = { showSermonsSubTab = true },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("hub_sermons_chip"),
+                                    label = { Text("Sermons & Give") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (showSermonsSubTab) {
+                                    SermonsScreen()
+                                } else {
+                                    ShopScreen(
+                                        viewModel = shopViewModel,
+                                        showCartDialogExternal = openCartOnShop,
+                                        onDismissCartDialogExternal = { openCartOnShop = false }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
